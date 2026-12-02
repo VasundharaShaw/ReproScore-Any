@@ -319,29 +319,15 @@ def run_pipeline(github_url, progress=gr.Progress(), request: gr.Request = None)
         # Auth provider -> user token (cookie) -> REST spawn -> Jupyter API -> teardown.
         notebooks = []
         hub_token = None
-        def _auth_log(msg):
-            print(msg, flush=True)
-            logs.append(msg)
-        if auth is None:
-            _auth_log("[auth] auth is None — HubOAuth/_HUB_API_TOKEN not configured in pod")
-        elif request is None:
-            _auth_log("[auth] request is None — run_pipeline got no gr.Request")
-        else:
+        if auth is not None and request is not None:
             _t = request.cookies.get(TOKEN_COOKIE)
-            if not _t:
-                _auth_log(f"[auth] cookie {TOKEN_COOKIE!r} missing; cookies={sorted(request.cookies)}")
-            else:
-                _auth_log(f"[auth] cookie present len={len(_t)}")
+            if _t:
                 try:
                     _u = auth.user_for_token(_t)
-                except Exception as e:
-                    _auth_log(f"[auth] user_for_token raised: {e!r}")
+                except Exception:
                     _u = None
-                if _u is None:
-                    _auth_log("[auth] user_for_token returned None — token not recognized")
-                else:
+                if _u is not None:
                     hub_token = _t
-                    _auth_log(f"[auth] authenticated as {_u}")
 
         if hub_token and (run_execution_on_hub is None or import_execution is None):
             logs.append(f"[exec] bridge import failed at startup: {_BRIDGE_IMPORT_ERROR}")
@@ -440,29 +426,6 @@ def _login_path():
     return (base + "/login") if base else "/login"
 
 
-def show_my_scopes(request: gr.Request):
-    """Read the visiting user's OAuth token off the cookie and report its scopes."""
-    if auth is None:
-        return ("Not running under JupyterHub (no JUPYTERHUB_API_TOKEN). "
-                "The OAuth path is inactive here; this is expected on the HF Space.")
-    token = request.cookies.get(TOKEN_COOKIE)
-    if not token:
-        return (f"No token yet. Visit  {_login_path()}  once in this browser to "
-                f"run the OAuth login, then come back and click again.")
-    user = auth.user_for_token(token)
-    if not user:
-        return "Token present but invalid or expired. Re-run login."
-    scopes = user.get("scopes", [])
-    lines = [f"user: {user.get('name')}", "",
-             f"token: {token}", "",
-             "scopes:"]
-    lines += [f"  {s}" for s in sorted(scopes)]
-    want = {"servers", "access:servers"}
-    have = {s.split("!")[0] for s in scopes}
-    lines += ["", "spawn-capable: " + ("YES" if want & have else "NO — server scopes missing")]
-    return "\n".join(lines)
-
-
 with gr.Blocks(title="ReproScore") as demo:
     gr.HTML(
         "<div style='text-align:center;padding:1rem'>"
@@ -499,21 +462,12 @@ with gr.Blocks(title="ReproScore") as demo:
             gr.HTML(SCORE_LEGEND_HTML)
         with gr.TabItem("📋 Logs"):
             logs_box = gr.Textbox(label="Logs", lines=20, interactive=False)
-        with gr.TabItem("🔑 Auth (debug)"):
-            gr.Markdown(
-                "Temporary debug tab. Reads the visiting user's Hub OAuth token "
-                "from the `reproscore-token` cookie and shows its scopes. "
-                "Proves whether the token that reaches this service can spawn a server."
-            )
-            scopes_btn = gr.Button("Show my Hub token scopes")
-            scopes_out = gr.Textbox(label="Token scopes", lines=14, interactive=False)
     repo_state = gr.State("")
     run_btn.click(
         fn=run_pipeline,
         inputs=[url_input],
         outputs=[results_md, logs_box, nb_table, repo_state, csv_file, pdf_file],
     )
-    scopes_btn.click(fn=show_my_scopes, inputs=None, outputs=[scopes_out])
 
 
 demo.queue()
