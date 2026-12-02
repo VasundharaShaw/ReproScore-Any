@@ -319,29 +319,15 @@ def run_pipeline(github_url, progress=gr.Progress(), request: gr.Request = None)
         # Auth provider -> user token (cookie) -> REST spawn -> Jupyter API -> teardown.
         notebooks = []
         hub_token = None
-        def _auth_log(msg):
-            print(msg, flush=True)
-            logs.append(msg)
-        if auth is None:
-            _auth_log("[auth] auth is None — HubOAuth/_HUB_API_TOKEN not configured in pod")
-        elif request is None:
-            _auth_log("[auth] request is None — run_pipeline got no gr.Request")
-        else:
+        if auth is not None and request is not None:
             _t = request.cookies.get(TOKEN_COOKIE)
-            if not _t:
-                _auth_log(f"[auth] cookie {TOKEN_COOKIE!r} missing; cookies={sorted(request.cookies)}")
-            else:
-                _auth_log(f"[auth] cookie present len={len(_t)}")
+            if _t:
                 try:
                     _u = auth.user_for_token(_t)
-                except Exception as e:
-                    _auth_log(f"[auth] user_for_token raised: {e!r}")
+                except Exception:
                     _u = None
-                if _u is None:
-                    _auth_log("[auth] user_for_token returned None — token not recognized")
-                else:
+                if _u is not None:
                     hub_token = _t
-                    _auth_log(f"[auth] authenticated as {_u}")
 
         if hub_token and (run_execution_on_hub is None or import_execution is None):
             logs.append(f"[exec] bridge import failed at startup: {_BRIDGE_IMPORT_ERROR}")
