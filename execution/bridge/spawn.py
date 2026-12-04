@@ -68,9 +68,11 @@ def spawn_server(token, repo, *, system=DEFAULT_SYSTEM, flavor=DEFAULT_FLAVOR,
 
     def _detail():
         lg = last.get("logs")
-        if isinstance(lg, list):
-            lg = "\n".join(str(x) for x in lg)
-        return f"exit_code={last.get('exit_code')!r} logs={str(lg)[-1500:]!r}"
+        if isinstance(lg, str):
+            lg = lg.splitlines()
+        items = [str(x) for x in (lg or [])][-15:]
+        body = "\n".join(f"- {x}" for x in items) or "- (no logs returned)"
+        return f"exit code {last.get('exit_code')}\n\n{body}"
 
     try:
         while time.time() - t0 < timeout:
