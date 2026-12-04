@@ -321,3 +321,7 @@ ReproScore-Any generalises [Reproducibility_Astro](https://github.com/Vasundhara
 ## License
 
 Apache 2.0 — see [LICENSE](LICENSE).
+
+## Credits
+
+Favicon: microscope emoji (U+1F52C) by [OpenMoji](https://openmoji.org/), the open-source emoji and icon project. License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Used unmodified.

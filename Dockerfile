@@ -38,6 +38,7 @@ COPY service.py .
 COPY pipeline/ ./pipeline/
 COPY execution/ ./execution/
 COPY config/ ./config/
+COPY assets/ ./assets/
 
 # Install Python dependencies (service pins on top of base requirements)
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-service.txt

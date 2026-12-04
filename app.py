@@ -319,6 +319,7 @@ def run_pipeline(github_url, progress=gr.Progress(), request: gr.Request = None)
         # Auth provider -> user token (cookie) -> REST spawn -> Jupyter API -> teardown.
         notebooks = []
         hub_token = None
+        hub_notice = ""
         if auth is not None and request is not None:
             _t = request.cookies.get(TOKEN_COOKIE)
             if _t:
@@ -368,9 +369,14 @@ def run_pipeline(github_url, progress=gr.Progress(), request: gr.Request = None)
                             f"- {len(notebooks)} notebook(s) [Hub].")
             except Exception as e:
                 logs.append(f"Hub execution failed: {e}. Showing RRS only.")
+                hub_notice = ("> ⚠️ **Hub execution failed - showing RRS only.**\n>\n"
+                              + "\n".join("> " + ln for ln in str(e).splitlines())
+                              + "\n\n")
         else:
             logs.append("No JupyterHub login token - showing RRS only. "
                         "Log in to run execution (ROS/RCS).")
+            hub_notice = ("> ℹ️ **Not logged in to the Hub - showing RRS only.** "
+                          "Log in to run execution (ROS/RCS).\n\n")
 
         nb_rows = _nb_rows_from_json(notebooks)
 
@@ -396,7 +402,7 @@ def run_pipeline(github_url, progress=gr.Progress(), request: gr.Request = None)
 
         progress(1.0, desc="Done!")
         logs.append("🏁 Done!")
-        return build_summary(repo_name, scores, len(nb_rows), ros_pending=False), \
+        return hub_notice + build_summary(repo_name, scores, len(nb_rows), ros_pending=False), \
               "\n".join(logs), nb_rows, url, csv_path, pdf_path
     except Exception as e:
         logs.append(f"❌ Error: {e}\n{traceback.format_exc()}")
@@ -508,7 +514,9 @@ async def login(request: Request):
 
 
 _mount_path = SERVICE_PREFIX.rstrip("/") or "/"
-app = gr.mount_gradio_app(fastapi_app, demo, path=_mount_path)
+_FAVICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "favicon.png")
+app = gr.mount_gradio_app(fastapi_app, demo, path=_mount_path,
+                          favicon_path=_FAVICON if os.path.exists(_FAVICON) else None)
 
 
 if __name__ == "__main__":

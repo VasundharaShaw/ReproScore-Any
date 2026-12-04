@@ -164,12 +164,14 @@ def get_hub_user(request: Request):
     return user["name"] if user else None
 
 
+_FAVICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "favicon.png")
 app = gr.mount_gradio_app(
     app,
     demo,
     path=MOUNT_PATH,
     root_path=MOUNT_PATH,
     auth_dependency=get_hub_user,
+    favicon_path=_FAVICON if os.path.exists(_FAVICON) else None,
 )
 
 

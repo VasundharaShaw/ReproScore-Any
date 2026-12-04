@@ -8,6 +8,7 @@
 !service.py
 !pipeline/
 !config/
+!assets/
 !execution/
 
 # Re-excludes inside the allowed directories
