@@ -514,7 +514,9 @@ async def login(request: Request):
 
 
 _mount_path = SERVICE_PREFIX.rstrip("/") or "/"
-app = gr.mount_gradio_app(fastapi_app, demo, path=_mount_path)
+_FAVICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "favicon.png")
+app = gr.mount_gradio_app(fastapi_app, demo, path=_mount_path,
+                          favicon_path=_FAVICON if os.path.exists(_FAVICON) else None)
 
 
 if __name__ == "__main__":
