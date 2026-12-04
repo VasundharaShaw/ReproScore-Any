@@ -40,7 +40,7 @@ from jupyterhub.services.auth import HubOAuth
 
 # The Gradio Blocks object — imported, not launched.
 # app.py guards demo.launch() behind __main__, so this import is safe.
-from app import demo
+from app import demo, _favicon_head
 
 
 # ---------------------------------------------------------------------------
@@ -164,14 +164,13 @@ def get_hub_user(request: Request):
     return user["name"] if user else None
 
 
-_FAVICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "favicon.png")
 app = gr.mount_gradio_app(
     app,
     demo,
     path=MOUNT_PATH,
     root_path=MOUNT_PATH,
     auth_dependency=get_hub_user,
-    favicon_path=_FAVICON if os.path.exists(_FAVICON) else None,
+    head=_favicon_head(),
 )
 
 

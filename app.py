@@ -1,4 +1,4 @@
-import os, shutil, sqlite3, subprocess, sys, tempfile, time, traceback, json
+import base64, re, os, shutil, sqlite3, subprocess, sys, tempfile, time, traceback, json
 import io, zipfile
 from datetime import datetime, timezone
 import requests
@@ -369,9 +369,15 @@ def run_pipeline(github_url, progress=gr.Progress(), request: gr.Request = None)
                             f"- {len(notebooks)} notebook(s) [Hub].")
             except Exception as e:
                 logs.append(f"Hub execution failed: {e}. Showing RRS only.")
+                # Backtick e-mail-like IDs so Markdown does not turn them into links.
+                _err = re.sub(r"\S+@\S+", lambda m: f"`{m.group(0)}`", str(e))
+                _aup_hint = ""
+                if "AUP" in str(e):
+                    _aup_hint = ("> \n> 👉 **Your account has not accepted the Hub's acceptable "
+                                 "use policy (AUP). Accept it on the Hub, then run again.**\n")
                 hub_notice = ("> ⚠️ **Hub execution failed - showing RRS only.**\n>\n"
-                              + "\n".join("> " + ln for ln in str(e).splitlines())
-                              + "\n\n")
+                              + "\n".join("> " + ln for ln in _err.splitlines()) + "\n"
+                              + _aup_hint + "\n")
         else:
             logs.append("No JupyterHub login token - showing RRS only. "
                         "Log in to run execution (ROS/RCS).")
@@ -430,6 +436,18 @@ if HubOAuth is not None and _HUB_API_TOKEN:
 def _login_path():
     base = SERVICE_PREFIX.rstrip("/")
     return (base + "/login") if base else "/login"
+
+
+def _favicon_head():
+    """Inline the favicon as a data URI. gr.mount_gradio_app(favicon_path=...) is
+    ignored when the app is mounted below '/', which is our case on the Hub.
+    Pass the result as head= to mount_gradio_app (Gradio 6 ignores Blocks(head=))."""
+    try:
+        data = (Path(__file__).resolve().parent / "assets" / "favicon.png").read_bytes()
+    except OSError:
+        return None
+    b64 = base64.b64encode(data).decode()
+    return f'<link rel="icon" type="image/png" href="data:image/png;base64,{b64}">'
 
 
 with gr.Blocks(title="ReproScore") as demo:
@@ -514,9 +532,7 @@ async def login(request: Request):
 
 
 _mount_path = SERVICE_PREFIX.rstrip("/") or "/"
-_FAVICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "favicon.png")
-app = gr.mount_gradio_app(fastapi_app, demo, path=_mount_path,
-                          favicon_path=_FAVICON if os.path.exists(_FAVICON) else None)
+app = gr.mount_gradio_app(fastapi_app, demo, path=_mount_path, head=_favicon_head())
 
 
 if __name__ == "__main__":
