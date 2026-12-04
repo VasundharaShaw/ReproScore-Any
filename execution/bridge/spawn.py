@@ -23,6 +23,12 @@ def _auth(token):
     return {"Authorization": f"token {token}"}
 
 
+def _raise(r):
+    if r.status_code >= 400:
+        raise RuntimeError(f"Hub returned {r.status_code} for "
+                           f"{r.request.method} {r.url}: {r.text[:500]}")
+
+
 def identify(token, *, hub=HUB, verify=True):
     r = requests.get(f"{hub}/hub/api/user", headers=_auth(token),
                      verify=verify, timeout=30)
@@ -49,7 +55,7 @@ def spawn_server(token, repo, *, system=DEFAULT_SYSTEM, flavor=DEFAULT_FLAVOR,
     }
     r = requests.post(f"{hub}/hub/api/start", headers=_auth(token), json=body,
                       verify=verify, timeout=60)
-    r.raise_for_status()
+    _raise(r)
     j = r.json()
     status_url = j["status_url"]
     delete_url = j["delete_url"]
@@ -58,27 +64,43 @@ def spawn_server(token, repo, *, system=DEFAULT_SYSTEM, flavor=DEFAULT_FLAVOR,
     t0 = time.time()
     engaged = False
     running = False
-    while time.time() - t0 < timeout:
-        s = requests.get(status_url, headers=_auth(token), verify=verify, timeout=30)
-        s.raise_for_status()
-        status = s.json().get("status")
-        print(f"[spawn] {int(time.time() - t0)}s status={status} "
-              f"servername={servername}", flush=True)
-        if on_status:
-            on_status(int(time.time() - t0), status)
-        if status == "running":
-            running = True
-            break
-        if status == "pending":
-            engaged = True
-        if status == "stopped" and engaged:
-            teardown_server(token, delete_url, hub=hub, verify=verify)
-            raise RuntimeError("server stopped after engaging -- spawn failed")
-        time.sleep(poll_interval)
+    last = {}
 
-    if not running:
-        teardown_server(token, delete_url, hub=hub, verify=verify)
-        raise TimeoutError(f"spawn did not reach running within {timeout}s")
+    def _detail():
+        lg = last.get("logs")
+        if isinstance(lg, list):
+            lg = "\n".join(str(x) for x in lg)
+        return f"exit_code={last.get('exit_code')!r} logs={str(lg)[-1500:]!r}"
+
+    try:
+        while time.time() - t0 < timeout:
+            s = requests.get(status_url, headers=_auth(token), verify=verify, timeout=30)
+            _raise(s)
+            last = s.json()
+            status = last.get("status")
+            print(f"[spawn] {int(time.time() - t0)}s status={status} "
+                  f"exit_code={last.get('exit_code')!r} servername={servername}", flush=True)
+            if on_status:
+                on_status(int(time.time() - t0), status)
+            if status == "running":
+                running = True
+                break
+            if status == "pending":
+                engaged = True
+            if status == "stopped" and last.get("exit_code") is not None:
+                raise RuntimeError("server failed to start: " + _detail())
+            if status == "stopped" and engaged:
+                raise RuntimeError("server stopped after engaging -- spawn failed: " + _detail())
+            time.sleep(poll_interval)
+
+        if not running:
+            raise TimeoutError(f"spawn did not reach running within {timeout}s: " + _detail())
+    except Exception:
+        try:
+            teardown_server(token, delete_url, hub=hub, verify=verify)
+        except Exception:
+            pass
+        raise
 
     u = requests.get(f"{hub}/hub/api/users/{user}", headers=_auth(token),
                      verify=verify, timeout=30)
